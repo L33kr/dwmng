@@ -34,7 +34,7 @@ type Client struct {
 	token     string
 	mu        sync.Mutex
 	nextAPIAt time.Time
-	servers   []imageServer
+	servers   []string
 	serversMu sync.Mutex
 }
 
