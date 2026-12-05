@@ -18,6 +18,7 @@ import (
 	"github.com/L33kr/dwmng/internal/model"
 	"github.com/L33kr/dwmng/internal/pack"
 	"github.com/L33kr/dwmng/internal/source"
+	"github.com/L33kr/dwmng/internal/ui"
 )
 
 type Options struct {
@@ -78,17 +79,21 @@ func Run(ctx context.Context, provider source.Provider, rawURL string, opts Opti
 		return err
 	}
 
-	fmt.Printf("Источник: %s\nТайтл: %s\nГлав: %d; файловых групп: %d\n", provider.Name(), manga.Title, len(chapters), len(units))
+	fmt.Printf("%s  %s\n", ui.Label("Источник:"), ui.Source(provider.Name()))
+	fmt.Printf("%s  %s\n", ui.Label("Тайтл:"), ui.Title(manga.Title))
+	fmt.Printf("%s  %s\n", ui.Label("Глав:"), ui.Highlight(fmt.Sprintf("%d", len(chapters))))
+	fmt.Printf("%s  %s\n", ui.Label("Групп:"), ui.Highlight(fmt.Sprintf("%d", len(units))))
 	for _, current := range units {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		missing := missingFormats(titleDir, manga.Title, current, opts.Formats, opts.SkipExisting)
 		if len(missing) == 0 {
-			fmt.Printf("[skip] %s — всё уже скачано\n", current.label)
+			fmt.Printf("%s %s %s\n", ui.Warning("↷"), ui.Muted(current.label), ui.Muted("уже скачано — пропускаю"))
 			continue
 		}
-		fmt.Printf("\n[%s] %d глав\n", current.label, len(current.chapters))
+		fmt.Printf("\n%s %s\n", ui.Heading("▸"), ui.Heading(current.label))
+		fmt.Printf("  %s %s\n", ui.Label("Глав в группе:"), ui.Highlight(fmt.Sprintf("%d", len(current.chapters))))
 		staging, err := os.MkdirTemp("", "dwmng-*")
 		if err != nil {
 			return err
@@ -120,10 +125,11 @@ func Run(ctx context.Context, provider source.Provider, rawURL string, opts Opti
 				_ = os.RemoveAll(staging)
 				return fmt.Errorf("создание %s: %w", format, err)
 			}
-			fmt.Printf("  ✓ %s\n", final)
+			fmt.Printf("  %s %s\n", ui.Success("✓"), ui.File(final))
 		}
 		_ = os.RemoveAll(staging)
 	}
+	fmt.Printf("\n%s\n", ui.Success("Готово: все выбранные группы обработаны."))
 	return nil
 }
 
@@ -134,7 +140,8 @@ func stageUnit(ctx context.Context, provider source.Provider, manga model.Manga,
 			return nil, err
 		}
 		label := chapterLabel(chapter, chapterIndex)
-		fmt.Printf("  Глава %s: получаю список страниц...\n", label)
+		fmt.Printf("  %s %s %s\n", ui.Muted("•"), ui.Label("Глава"), ui.Highlight(label))
+		fmt.Printf("    %s\n", ui.Muted("получаю список страниц..."))
 		pageURLs, err := provider.Pages(ctx, manga, chapter)
 		if err != nil {
 			return nil, fmt.Errorf("глава %s: %w", label, err)
@@ -150,7 +157,7 @@ func stageUnit(ctx context.Context, provider source.Provider, manga model.Manga,
 		if err != nil {
 			return nil, fmt.Errorf("глава %s: %w", label, err)
 		}
-		fmt.Printf("    загружено страниц: %d\n", len(files))
+		fmt.Printf("    %s %s\n", ui.Success("✓"), ui.Muted(fmt.Sprintf("Загружено страниц: %d", len(files))))
 		out = append(out, model.DownloadedChapter{Chapter: chapter, Dir: chapterDir, Pages: files})
 	}
 	return out, nil
