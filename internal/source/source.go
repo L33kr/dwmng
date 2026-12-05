@@ -14,5 +14,6 @@ type Provider interface {
 }
 
 type Searcher interface {
+	Name() string
 	Search(ctx context.Context, query string) ([]model.Manga, error)
 }

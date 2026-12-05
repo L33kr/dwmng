@@ -9,13 +9,13 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/L33kr/dwmng/internal/download"
 	"github.com/L33kr/dwmng/internal/source"
-	"github.com/L33kr/dwmng/internal/source/mangalib"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -56,16 +56,21 @@ func printUsage() {
 
 Использование:
   dwmng sources
-  dwmng search "название" [--source mangalib]
+  dwmng search "название" [--source all] [--limit 50] [--timeout 20]
   dwmng info <ссылка-на-тайтл>
   dwmng download <ссылка-на-тайтл> [параметры]
 
 Команды:
   sources              список встроенных источников
-  search               поиск тайтла (пока MangaLib)
+  search               общий поиск по всем источникам
   info                 показать название и список глав
   download             скачать главы и собрать файлы по томам
   version              версия программы
+
+Параметры search:
+  --source all         all, mangalib, readmanga, seimanga, selfmanga, remanga, mangabuff, desu.me
+  --limit 50           максимум результатов
+  --timeout 20         таймаут на каждый источник в секундах
 
 Параметры download:
   --format cbz,pdf     форматы: cbz, zip, pdf, epub, images
@@ -78,6 +83,7 @@ func printUsage() {
 
 Примеры:
   dwmng search "Страна самоцветов"
+  dwmng search "Берсерк" --source remanga
   dwmng info "https://mangalib.me/ru/manga/3445--houseki-no-kuni"
   dwmng download "https://mangalib.me/ru/manga/3445--houseki-no-kuni" --format cbz,pdf,epub
   dwmng download "https://readmanga.live/example" --volumes 1-2 --format cbz
@@ -86,45 +92,58 @@ func printUsage() {
 }
 
 func printSources() {
-	fmt.Println("Встроенные источники:")
-	fmt.Println("  mangalib.me / mangalib.org       MangaLib (API)")
-	fmt.Println("  readmanga.*                      ReadManga")
-	fmt.Println("  mintmanga.*                      MintManga")
-	fmt.Println("  selfmanga.*                      SelfManga")
+	fmt.Println("Источники поиска и загрузки:")
+	fmt.Println("  MangaLib       mangalib.me / mangalib.org")
+	fmt.Println("  ReadManga      3.readmanga.ru")
+	fmt.Println("  SeiManga       1.seimanga.me (бывший MintManga)")
+	fmt.Println("  SelfManga      1.selfmanga.live")
+	fmt.Println("  ReManga        remanga.org")
+	fmt.Println("  MangaBuff      mangabuff.ru")
+	fmt.Println("  Desu.Me        desu.uno")
 	fmt.Println()
-	fmt.Println("Поиск по названию пока реализован для MangaLib; остальные источники принимают прямую ссылку на тайтл.")
+	fmt.Println("Глобальный поиск запускает все семь источников параллельно.")
+	fmt.Println("Отдельный источник: dwmng search \"название\" --source remanga")
 }
 
 func search(args []string) error {
 	fs := flag.NewFlagSet("search", flag.ContinueOnError)
-	sourceName := fs.String("source", "mangalib", "источник поиска")
-	limit := fs.Int("limit", 20, "максимум результатов")
+	sourceName := fs.String("source", "all", "all, mangalib, readmanga, seimanga, selfmanga, remanga, mangabuff, desu.me")
+	limit := fs.Int("limit", 50, "максимум результатов")
+	timeout := fs.Int("timeout", 20, "таймаут на один источник в секундах")
 	if err := fs.Parse(reorderFlags(args, map[string]bool{})); err != nil {
 		return err
 	}
 	if fs.NArg() == 0 {
 		return fmt.Errorf(`укажите поисковый запрос: dwmng search "название"`)
 	}
-	if !strings.EqualFold(*sourceName, "mangalib") {
-		return fmt.Errorf("поиск пока доступен только на MangaLib; для других источников передайте прямую ссылку")
-	}
-	client := mangalib.New()
-	results, err := client.Search(context.Background(), strings.Join(fs.Args(), " "))
+	query := strings.Join(fs.Args(), " ")
+	searchers, err := source.FilterSearchers(source.AllSearchers(), *sourceName)
 	if err != nil {
 		return err
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	fmt.Printf("Ищу \"%s\" в %d источниках...\n", query, len(searchers))
+	results, statuses := source.SearchAll(ctx, query, searchers, time.Duration(*timeout)*time.Second)
+
+	fmt.Println("\nИсточники:")
+	for _, status := range statuses {
+		if status.Err != nil {
+			fmt.Printf("  ! %-12s ошибка: %v\n", status.Source, status.Err)
+		} else {
+			fmt.Printf("  ✓ %-12s %d\n", status.Source, status.Count)
+		}
 	}
 	if *limit > 0 && len(results) > *limit {
 		results = results[:*limit]
 	}
 	if len(results) == 0 {
-		fmt.Println("Ничего не найдено.")
+		fmt.Println("\nНичего не найдено.")
 		return nil
 	}
+	fmt.Printf("\nРезультаты (%d):\n", len(results))
 	for i, item := range results {
-		if item.URL == "" && item.Slug != "" {
-			item.URL = "https://mangalib.me/ru/manga/" + item.Slug
-		}
-		fmt.Printf("%2d. %s\n    %s\n", i+1, item.Title, item.URL)
+		fmt.Printf("%2d. [%s] %s\n    %s\n", i+1, item.Source, item.Title, item.URL)
 	}
 	return nil
 }

@@ -4,14 +4,19 @@
 
 ## Источники
 
-| Источник | Ссылка на тайтл | Поиск |
-|---|---|---|
-| MangaLib | Да (mangalib.me, mangalib.org) | Да |
-| ReadManga | Да | Пока нет |
-| MintManga | Да | Пока нет |
-| SelfManga | Да | Пока нет |
+| Источник | Актуальный домен | Поиск | Скачивание |
+|---|---|---:|---:|
+| MangaLib | mangalib.me / mangalib.org | Да | Да |
+| ReadManga | 3.readmanga.ru и совместимые зеркала | Да | Да |
+| SeiManga (бывший MintManga) | 1.seimanga.me | Да | Да |
+| SelfManga | 1.selfmanga.live | Да | Да |
+| ReManga | remanga.org | Да | Да |
+| MangaBuff | mangabuff.ru | Да | Да |
+| Desu.Me | desu.uno | Да | Да |
 
-MangaLib использует публичные GET-методы API api.cdnlibs.org. ReadManga/MintManga/SelfManga используют HTML страницы тайтла и данные rm_h.readerDoInit на странице главы. У сайтов нет гарантии стабильности неофициальных API и разметки: если сайт изменит формат, соответствующий адаптер потребуется обновить.
+**Глобальный поиск** параллельно запрашивает все семь источников. Результаты содержат имя сайта и прямую ссылку на тайтл. Ошибка или недоступность одного сайта не мешает показать результаты остальных. Можно ограничить поиск одним источником через `--source`.
+
+MangaLib и ReManga используют JSON API, Desu — собственный JSON API, MangaBuff — HTML-каталог, а ReadManga/SeiManga/SelfManga — общий Grouple HTML движок. API и разметка сторонних сайтов могут меняться. Некоторые сайты могут временно отвечать 403/429, показывать CAPTCHA или быть недоступны из конкретной сети; программа такие ограничения не обходит, а показывает ошибку только для соответствующего источника.
 
 ## Форматы и структура
 
@@ -53,12 +58,26 @@ go install ./cmd/dwmng
 
 ## Использование
 
-### Поиск MangaLib
+### Глобальный поиск
+
+По умолчанию поиск идёт по всем семи подключённым источникам одновременно:
 
 ~~~bash
 dwmng search "Страна самоцветов"
-dwmng search "Берсерк" --limit 10
+dwmng search "Берсерк" --limit 20
 ~~~
+
+Выбрать один сайт и изменить таймаут на каждый источник:
+
+~~~bash
+dwmng search "Берсерк" --source remanga
+dwmng search "Берсерк" --source mangalib
+dwmng search "Берсерк" --source all --timeout 30
+~~~
+
+Доступные значения `--source`: `all`, `mangalib`, `readmanga`, `seimanga` (также алиас `mintmanga`), `selfmanga`, `remanga`, `mangabuff`, `desu.me` (также алиас `desu`).
+
+В выводе сначала показывается состояние каждого источника, затем единый нумерованный список с доменом/источником и URL.
 
 ### Информация о тайтле и главах
 
@@ -90,12 +109,18 @@ dwmng download URL --mode chapter --format cbz
 dwmng download URL --mode single --format epub
 ~~~
 
-### Скачать с ReadManga / MintManga / SelfManga
+### Скачать с других источников
 
-Передайте ссылку на страницу тайтла:
+Скачивание по прямой ссылке работает с каждым из поддержанных источников:
+
 ~~~bash
-dwmng info "https://readmanga.live/..."
-dwmng download "https://readmanga.live/..." --format cbz,pdf
+dwmng info "https://remanga.org/manga/..."
+dwmng download "https://remanga.org/manga/..." --format cbz,pdf
+
+dwmng download "https://mangabuff.ru/manga/..." --format cbz
+dwmng download "https://desu.uno/manga/..." --format epub
+dwmng download "https://1.seimanga.me/..." --format cbz
+dwmng download "https://1.selfmanga.live/..." --format cbz
 ~~~
 
 Для закрытых страниц можно передать собственную Cookie-строку из браузера через переменную окружения. Она не сохраняется в файлы и не выводится в лог:
@@ -104,9 +129,11 @@ export DWMNG_COOKIE='name=value; another=value'
 dwmng download "https://readmanga.live/..." --format cbz
 ~~~
 
-Для глав MangaLib, которые сам сайт отдаёт только после авторизации, можно передать собственный API-токен:
+Для доступа к страницам, которые требуют авторизации, можно передать собственные токены через окружение. Программа не запрашивает логин/пароль:
+
 ~~~bash
-export MANGALIB_TOKEN='your-token'
+export MANGALIB_TOKEN='your-mangalib-token'
+export REMANGA_TOKEN='your-remanga-token'
 dwmng download "https://mangalib.me/..." --format cbz
 ~~~
 
@@ -137,7 +164,11 @@ go vet ./...
 
 - internal/source — интерфейс источника и выбор адаптера по домену;
 - internal/source/mangalib — клиент API MangaLib, лимит запросов и CDN;
-- internal/source/readmanga — адаптер сайтов ReadManga/MintManga/SelfManga;
+- internal/source/readmanga — адаптер ReadManga/SeiManga/SelfManga и поиск Grouple;
+- internal/source/remanga — API ReManga;
+- internal/source/mangabuff — HTML-поиск и загрузка MangaBuff;
+- internal/source/desu — JSON API Desu.Me;
+- internal/source/search — параллельный глобальный поиск всех источников;
 - internal/download — выбор глав, группировка по томам, загрузка страниц и продолжение;
 - internal/pack — упаковка CBZ/ZIP/PDF/EPUB.
 
@@ -154,6 +185,8 @@ go vet ./...
 - [metafates/mangal](https://github.com/metafates/mangal) — CLI, выбор глав и экспорт;
 - [koshiex/mangalib-dl](https://github.com/koshiex/mangalib-dl) — современный MangaLib API-клиент, CDN и томовые CBZ;
 - [lirix360/ReadmangaGrabber](https://github.com/lirix360/ReadmangaGrabber) — сайты ReadManga/MintManga/SelfManga и раскладка глав по томам;
+- [vraestoren/remanga.py](https://github.com/vraestoren/remanga.py) — ReManga API;
+- [redcatpet/mangayomi-ru-sources](https://github.com/redcatpet/mangayomi-ru-sources) — актуальные русскоязычные источники, Grouple/Lib движки и API-паттерны.
 - [aeviww/lib-downloader](https://github.com/aeviww/lib-downloader) — разделение общего клиента CDNLibs и отдельных провайдеров.
 
 Код этих проектов не копировался; реализации написаны для этого репозитория.

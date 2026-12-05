@@ -18,10 +18,12 @@ import (
 )
 
 type Client struct {
-	http   *http.Client
-	cookie string
-	mu     sync.Mutex
-	nextAt time.Time
+	http        *http.Client
+	cookie      string
+	baseURL     string
+	sourceLabel string
+	mu          sync.Mutex
+	nextAt      time.Time
 }
 
 type htmlNode struct {
@@ -35,17 +37,29 @@ var (
 	volumePattern  = regexp.MustCompile(`(?i)(?:^|[/_-])v(?:ol(?:ume)?)?[-_ ]?([0-9]+(?:\.[0-9]+)?)`)
 	chapterPattern = regexp.MustCompile(`(?i)(?:^|[/_-])c(?:h(?:apter)?)?[-_ ]?([0-9]+(?:\.[0-9]+)?)`)
 	readerPattern  = regexp.MustCompile(`(?s)rm_h\.readerDoInit\(\s*\[\[(.+?)\]\]\s*,\s*(?:false|true)\s*,\s*(\[.+?\])\s*\)\s*;`)
+	readerEntryPattern = regexp.MustCompile(`\[\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]`)
 	attributePattern = regexp.MustCompile(`(?is)([a-z_:][a-z0-9_:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
 )
 
 func New() *Client {
+	return NewAt("", "")
+}
+
+func NewAt(base, name string) *Client {
 	return &Client{
-		http:   &http.Client{Timeout: 75 * time.Second},
-		cookie: strings.TrimSpace(os.Getenv("DWMNG_COOKIE")),
+		http:        &http.Client{Timeout: 75 * time.Second},
+		cookie:      strings.TrimSpace(os.Getenv("DWMNG_COOKIE")),
+		baseURL:     strings.TrimRight(base, "/"),
+		sourceLabel: name,
 	}
 }
 
-func (c *Client) Name() string { return "ReadManga family" }
+func (c *Client) Name() string {
+	if c.sourceLabel != "" {
+		return c.sourceLabel
+	}
+	return "ReadManga"
+}
 
 func (c *Client) Resolve(ctx context.Context, rawURL string) (model.Manga, []model.Chapter, error) {
 	base, err := url.Parse(rawURL)
@@ -57,7 +71,13 @@ func (c *Client) Resolve(ctx context.Context, rawURL string) (model.Manga, []mod
 		return model.Manga{}, nil, err
 	}
 	doc := parseHTML(string(body))
-	title := findTextByClass(doc, "name")
+	title := findTextByClass(doc, "cr-hero-names__main")
+	if title == "" {
+		title = findTextByClass(doc, "media-name__main")
+	}
+	if title == "" {
+		title = findTextByClass(doc, "name")
+	}
 	original := findTextByClass(doc, "original-name")
 	if original == "" {
 		original = findTextByClass(doc, "eng-name")
@@ -69,8 +89,12 @@ func (c *Client) Resolve(ctx context.Context, rawURL string) (model.Manga, []mod
 		title = strings.Trim(base.Path[strings.LastIndex(base.Path, "/")+1:], "-_")
 	}
 
+	label := c.sourceLabel
+	if label == "" {
+		label = sourceName(base.Host)
+	}
 	manga := model.Manga{
-		Title: title, OriginalTitle: original, Source: sourceName(base.Host),
+		Title: title, OriginalTitle: original, Source: label,
 		URL: rawURL, Slug: strings.Trim(base.Path, "/"),
 	}
 	var chapters []model.Chapter
@@ -88,6 +112,11 @@ func (c *Client) Resolve(ctx context.Context, rawURL string) (model.Manga, []mod
 			return
 		}
 		chapterURL := base.ResolveReference(ref).String()
+		separator := "?"
+		if strings.Contains(chapterURL, "?") {
+			separator = "&"
+		}
+		chapterURL += separator + "mtr=true"
 		text := strings.Join(strings.Fields(nodeText(n)), " ")
 		volume := ""
 		number := fmt.Sprintf("%d", index+1)
@@ -119,38 +148,9 @@ func (c *Client) Pages(ctx context.Context, _ model.Manga, chapter model.Chapter
 	if err != nil {
 		return nil, err
 	}
-	match := readerPattern.FindSubmatch(body)
-	if len(match) < 3 {
-		return nil, fmt.Errorf("не удалось найти список страниц главы %s; возможно, сайт изменил формат страницы", chapter.Number)
-	}
-	base, _ := url.Parse(chapter.URL)
-	rows := strings.Split(string(match[1]), "],[")
-	var pages []string
-	for _, row := range rows {
-		fields := strings.Split(row, ",")
-		if len(fields) == 0 {
-			continue
-		}
-		first := jsString(fields[0])
-		third := ""
-		if len(fields) >= 3 {
-			third = jsString(fields[2])
-		}
-		raw := first + third
-		if raw == "" {
-			raw = first
-		}
-		if raw == "" {
-			continue
-		}
-		pageURL, parseErr := url.Parse(raw)
-		if parseErr != nil {
-			continue
-		}
-		pages = append(pages, base.ResolveReference(pageURL).String())
-	}
+	pages := parseReaderPageURLs(string(body), chapter.URL)
 	if len(pages) == 0 {
-		return nil, fmt.Errorf("глава %s не содержит страниц", chapter.Number)
+		return nil, fmt.Errorf("не удалось найти список страниц главы %s; возможно, сайт изменил формат страницы или доступ закрыт", chapter.Number)
 	}
 	return pages, nil
 }
@@ -230,8 +230,8 @@ func (c *Client) wait(ctx context.Context) error {
 
 func sourceName(host string) string {
 	switch {
-	case strings.Contains(host, "mintmanga"):
-		return "MintManga"
+	case strings.Contains(host, "mintmanga"), strings.Contains(host, "seimanga"):
+		return "SeiManga"
 	case strings.Contains(host, "selfmanga"):
 		return "SelfManga"
 	default:
@@ -403,4 +403,190 @@ func jsString(value string) string {
 	value = strings.ReplaceAll(value, `\/`, "/")
 	value = strings.ReplaceAll(value, `\u002F`, "/")
 	return value
+}
+
+// Search implements the Grouple-family title search used by ReadManga, SeiManga and SelfManga.
+func (c *Client) Search(ctx context.Context, query string) ([]model.Manga, error) {
+	base := c.baseURL
+	if base == "" {
+		base = "https://3.readmanga.ru"
+	}
+	q := url.Values{}
+	q.Set("q", query)
+	q.Set("offset", "0")
+	q.Set("sortType", "RATING")
+	body, _, err := c.get(ctx, base+"/search/advancedResults?"+q.Encode(), base+"/")
+	if err != nil {
+		return nil, err
+	}
+	doc := parseHTML(string(body))
+	var results []model.Manga
+	seen := map[string]bool{}
+	walk(doc, func(tile *htmlNode) {
+		if tile.tag != "div" || !hasClass(tile, "tile") {
+			return
+		}
+		link := findFirstLink(tile)
+		if link == nil {
+			return
+		}
+		href := attr(link, "href")
+		if href == "" || seen[href] {
+			return
+		}
+		title := ""
+		image := findFirstTag(tile, "img")
+		if image != nil {
+			title = strings.TrimSpace(attr(image, "title"))
+		}
+		if title == "" {
+			title = strings.TrimSpace(nodeText(findFirstTag(tile, "h3")))
+		}
+		if title == "" {
+			title = strings.TrimSpace(nodeText(link))
+		}
+		if title == "" {
+			return
+		}
+		cover := ""
+		if image != nil {
+			cover = firstNonEmpty(attr(image, "data-original"), attr(image, "original"), attr(image, "data-src"), attr(image, "src"))
+			if cover != "" {
+				cover = absolute(base, cover)
+			}
+		}
+		seen[href] = true
+		results = append(results, model.Manga{
+			Title: title, Source: c.Name(), URL: absolute(base, href), CoverURL: cover,
+		})
+	})
+	return results, nil
+}
+
+func parseReaderPageURLs(raw, chapterURL string) []string {
+	base, _ := url.Parse(chapterURL)
+	var pages []string
+	marker := strings.Index(raw, "readerInit(")
+	if marker < 0 {
+		marker = strings.Index(raw, "rm_h.initReader(")
+	}
+	if marker < 0 {
+		marker = strings.Index(raw, "rm_h.readerDoInit(")
+	}
+	if marker >= 0 {
+		start := strings.Index(raw[marker:], "[[")
+		if start >= 0 {
+			start += marker
+			end := strings.Index(raw[start+2:], "]]")
+			if end >= 0 {
+				chunk := raw[start : start+2+end+2]
+				for _, match := range readerEntryPattern.FindAllStringSubmatch(chunk, -1) {
+					if len(match) < 4 {
+						continue
+					}
+					host, extra, pathPart := match[1], match[2], match[3]
+					var full string
+					switch {
+					case extra != "" && strings.HasPrefix(extra, "/manga/"):
+						full = strings.TrimRight(host, "/") + pathPart
+					case host != "":
+						full = strings.TrimRight(host, "/") + "/" + strings.Trim(extra+"/"+pathPart, "/")
+					case strings.HasPrefix(pathPart, "//"):
+						full = "https:" + pathPart
+					case strings.HasPrefix(pathPart, "http://") || strings.HasPrefix(pathPart, "https://"):
+						full = pathPart
+					default:
+						full = base.ResolveReference(&url.URL{Path: pathPart}).String()
+					}
+					if strings.HasPrefix(full, "//") {
+						full = "https:" + full
+					}
+					if strings.HasPrefix(full, "http://") || strings.HasPrefix(full, "https://") {
+						pages = append(pages, full)
+					}
+				}
+			}
+		}
+	}
+	if len(pages) > 0 {
+		return pages
+	}
+	// Legacy readerDoInit format: [server + page path] tuples.
+	match := readerPattern.FindStringSubmatch(raw)
+	if len(match) < 2 {
+		return nil
+	}
+	for _, row := range strings.Split(match[1], "],[") {
+		fields := strings.Split(row, ",")
+		if len(fields) == 0 {
+			continue
+		}
+		first := jsString(fields[0])
+		third := ""
+		if len(fields) >= 3 {
+			third = jsString(fields[2])
+		}
+		joined := strings.TrimRight(first, "/") + "/" + strings.TrimLeft(third, "/")
+		if first == "" {
+			joined = third
+		}
+		ref, err := url.Parse(joined)
+		if err == nil {
+			pages = append(pages, base.ResolveReference(ref).String())
+		}
+	}
+	return pages
+}
+
+func findFirstLink(root *htmlNode) *htmlNode {
+	if root == nil {
+		return nil
+	}
+	var candidate *htmlNode
+	walk(root, func(n *htmlNode) {
+		if candidate != nil || n.tag != "a" {
+			return
+		}
+		if hasClass(n, "non-hover") {
+			candidate = n
+		}
+	})
+	if candidate != nil {
+		return candidate
+	}
+	return findFirstTag(root, "a")
+}
+
+func findFirstTag(root *htmlNode, tag string) *htmlNode {
+	if root == nil {
+		return nil
+	}
+	var found *htmlNode
+	walk(root, func(n *htmlNode) {
+		if found == nil && n.tag == tag {
+			found = n
+		}
+	})
+	return found
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}
+
+func absolute(base, raw string) string {
+	if raw == "" {
+		return ""
+	}
+	ref, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	root, _ := url.Parse(base)
+	return root.ResolveReference(ref).String()
 }

@@ -35,3 +35,14 @@ func TestJSString(t *testing.T) {
 		t.Fatalf("jsString returned %q", got)
 	}
 }
+
+func TestParseReaderPageURLsCurrentReaderInit(t *testing.T) {
+	raw := `<script>readerInit([['https://cdn.example/','','/pages/001.jpg',100,200],['https://cdn.example/','','/pages/002.jpg',100,200]], true);</script>`
+	got := parseReaderPageURLs(raw, "https://3.readmanga.ru/manga/title/v1/c1")
+	if len(got) != 2 {
+		t.Fatalf("got %d pages, want 2: %#v", len(got), got)
+	}
+	if got[0] != "https://cdn.example/pages/001.jpg" || got[1] != "https://cdn.example/pages/002.jpg" {
+		t.Fatalf("unexpected page URLs: %#v", got)
+	}
+}
