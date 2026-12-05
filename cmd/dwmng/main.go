@@ -103,7 +103,7 @@ func search(args []string) error {
 		return err
 	}
 	if fs.NArg() == 0 {
-		return fmt.Errorf("укажите поисковый запрос: dwmng search "название"")
+		return fmt.Errorf(`укажите поисковый запрос: dwmng search "название"`)
 	}
 	if !strings.EqualFold(*sourceName, "mangalib") {
 		return fmt.Errorf("поиск пока доступен только на MangaLib; для других источников передайте прямую ссылку")
