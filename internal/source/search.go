@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/L33kr/dwmng/internal/model"
+	"github.com/L33kr/dwmng/internal/source/comx"
 	"github.com/L33kr/dwmng/internal/source/desu"
+	"github.com/L33kr/dwmng/internal/source/inkstory"
 	"github.com/L33kr/dwmng/internal/source/mangalib"
 	"github.com/L33kr/dwmng/internal/source/mangabuff"
 	"github.com/L33kr/dwmng/internal/source/readmanga"
@@ -27,6 +29,8 @@ type SearchStatus struct {
 func AllSearchers() []Searcher {
 	return []Searcher{
 		mangalib.New(),
+		comx.New(),
+		inkstory.New(),
 		readmanga.NewAt("https://3.readmanga.ru", "ReadManga"),
 		readmanga.NewAt("https://1.seimanga.me", "SeiManga"),
 		readmanga.NewAt("https://1.selfmanga.live", "SelfManga"),
@@ -91,8 +95,13 @@ func FilterSearchers(searchers []Searcher, wanted string) ([]Searcher, error) {
 	if strings.EqualFold(wanted, "mintmanga") {
 		wanted = "SeiManga"
 	}
-	if strings.EqualFold(wanted, "desu") {
-		wanted = "Desu.Me"
+	switch strings.ToLower(wanted) {
+	case "desu", "desu.me":
+		wanted = "Desu.Uno"
+	case "comx", "com-x.life":
+		wanted = "Com-X"
+	case "inkstory.net":
+		wanted = "InkStory"
 	}
 	if wanted == "" || strings.EqualFold(wanted, "all") {
 		return searchers, nil

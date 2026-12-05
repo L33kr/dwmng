@@ -41,14 +41,14 @@ func TestSearchAllAggregatesPartialResults(t *testing.T) {
 func TestFilterSearchersAliases(t *testing.T) {
 	searchers := []Searcher{
 		fakeSearcher{name: "SeiManga"},
-		fakeSearcher{name: "Desu.Me"},
+		fakeSearcher{name: "Desu.Uno"},
 	}
 	selected, err := FilterSearchers(searchers, "mintmanga")
 	if err != nil || len(selected) != 1 || selected[0].Name() != "SeiManga" {
 		t.Fatalf("mintmanga alias did not resolve: %#v, %v", selected, err)
 	}
 	selected, err = FilterSearchers(searchers, "desu")
-	if err != nil || len(selected) != 1 || selected[0].Name() != "Desu.Me" {
+	if err != nil || len(selected) != 1 || selected[0].Name() != "Desu.Uno" {
 		t.Fatalf("desu alias did not resolve: %#v, %v", selected, err)
 	}
 }

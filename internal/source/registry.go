@@ -5,7 +5,9 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/L33kr/dwmng/internal/source/comx"
 	"github.com/L33kr/dwmng/internal/source/desu"
+	"github.com/L33kr/dwmng/internal/source/inkstory"
 	"github.com/L33kr/dwmng/internal/source/mangalib"
 	"github.com/L33kr/dwmng/internal/source/mangabuff"
 	"github.com/L33kr/dwmng/internal/source/readmanga"
@@ -25,6 +27,10 @@ func ForURL(rawURL string) (Provider, error) {
 		return remanga.New(), nil
 	case strings.Contains(host, "mangabuff."):
 		return mangabuff.New(), nil
+	case host == "com-x.life" || strings.HasSuffix(host, ".com-x.life"):
+		return comx.NewAt(u.Scheme + "://" + u.Host), nil
+	case host == "inkstory.net" || strings.HasSuffix(host, ".inkstory.net") || host == "manga.ovh":
+		return inkstory.New(), nil
 	case strings.Contains(host, "desu."):
 		return desu.NewAt(u.Scheme + "://" + u.Host), nil
 	case strings.Contains(host, "readmanga"),

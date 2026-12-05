@@ -12,11 +12,13 @@
 | SelfManga | 1.selfmanga.live | Да | Да |
 | ReManga | remanga.org | Да | Да |
 | MangaBuff | mangabuff.ru | Да | Да |
-| Desu.Me | desu.uno | Да | Да |
+| Desu.Uno | desu.uno | Да | Да |
+| Com-X | com-x.life | Да | Да |
+| InkStory | inkstory.net | Да | Да |
 
-**Глобальный поиск** параллельно запрашивает все семь источников. Результаты содержат имя сайта и прямую ссылку на тайтл. Ошибка или недоступность одного сайта не мешает показать результаты остальных. Можно ограничить поиск одним источником через `--source`.
+**Глобальный поиск** параллельно запрашивает все девять источников. Результаты содержат имя сайта и прямую ссылку на тайтл. Ошибка или недоступность одного сайта не мешает показать результаты остальных. Можно ограничить поиск одним источником через `--source`.
 
-MangaLib и ReManga используют JSON API, Desu — собственный JSON API, MangaBuff — HTML-каталог, а ReadManga/SeiManga/SelfManga — общий Grouple HTML движок. API и разметка сторонних сайтов могут меняться. Некоторые сайты могут временно отвечать 403/429, показывать CAPTCHA или быть недоступны из конкретной сети; программа такие ограничения не обходит, а показывает ошибку только для соответствующего источника.
+MangaLib и ReManga используют JSON API, Desu.Uno — собственный JSON API, MangaBuff — HTML-каталог, Com-X — HTML-поиск и данные глав из window.__DATA__, InkStory — REST API. У InkStory номер тома берётся из поля volume в записи главы API, а не вычисляется из подписи. ReadManga/SeiManga/SelfManga используют общий Grouple HTML движок. API и разметка сторонних сайтов могут меняться. Com-X может возвращать браузерную проверку, а доступность API InkStory зависит от состояния самого сайта; приложение не пытается обходить CAPTCHA или антибот-защиту. Некоторые сайты могут временно отвечать 403/429, показывать CAPTCHA или быть недоступны из конкретной сети; программа такие ограничения не обходит, а показывает ошибку только для соответствующего источника.
 
 ## Форматы и структура
 
@@ -60,7 +62,7 @@ go install ./cmd/dwmng
 
 ### Глобальный поиск
 
-По умолчанию поиск идёт по всем семи подключённым источникам одновременно:
+По умолчанию поиск идёт по всем девяти подключённым источникам одновременно:
 
 ~~~bash
 dwmng search "Страна самоцветов"
@@ -72,10 +74,12 @@ dwmng search "Берсерк" --limit 20
 ~~~bash
 dwmng search "Берсерк" --source remanga
 dwmng search "Берсерк" --source mangalib
+dwmng search "Берсерк" --source comx
+dwmng search "Берсерк" --source inkstory
 dwmng search "Берсерк" --source all --timeout 30
 ~~~
 
-Доступные значения `--source`: `all`, `mangalib`, `readmanga`, `seimanga` (также алиас `mintmanga`), `selfmanga`, `remanga`, `mangabuff`, `desu.me` (также алиас `desu`).
+Доступные значения `--source`: `all`, `mangalib`, `readmanga`, `seimanga` (также алиас `mintmanga`), `selfmanga`, `remanga`, `mangabuff`, `desu.uno` (также алиасы `desu` и `desu.me`), `comx` и `inkstory`.
 
 В выводе сначала показывается состояние каждого источника, затем единый нумерованный список с доменом/источником и URL. В интерактивном терминале источник, название тайтла и ссылка выделяются разными цветами; у каждого сайта свой постоянный цвет. Цвета автоматически отключаются при перенаправлении вывода. Для принудительного отключения используйте `--no-color` или переменную окружения `NO_COLOR=1`.
 
@@ -119,6 +123,10 @@ dwmng download "https://remanga.org/manga/..." --format cbz,pdf
 
 dwmng download "https://mangabuff.ru/manga/..." --format cbz
 dwmng download "https://desu.uno/manga/..." --format epub
+dwmng info "https://com-x.life/15548-kak-vyzhit-v-akademii.html"
+dwmng download "https://com-x.life/15548-kak-vyzhit-v-akademii.html" --format cbz
+dwmng info "https://inkstory.net/content/<slug>/chapters"
+dwmng download "https://inkstory.net/content/<slug>/chapters" --format cbz
 dwmng download "https://1.seimanga.me/..." --format cbz
 dwmng download "https://1.selfmanga.live/..." --format cbz
 ~~~
@@ -168,7 +176,9 @@ go vet ./...
 - internal/source/readmanga — адаптер ReadManga/SeiManga/SelfManga и поиск Grouple;
 - internal/source/remanga — API ReManga;
 - internal/source/mangabuff — HTML-поиск и загрузка MangaBuff;
-- internal/source/desu — JSON API Desu.Me;
+- internal/source/desu — JSON API Desu.Uno;
+- internal/source/comx — поиск, чтение window.__DATA__ и загрузка страниц Com-X;
+- internal/source/inkstory — REST API InkStory, метаданные томов и расшифровка страниц;
 - internal/source/search — параллельный глобальный поиск всех источников;
 - internal/download — выбор глав, группировка по томам, загрузка страниц и продолжение;
 - internal/pack — упаковка CBZ/ZIP/PDF/EPUB.

@@ -35,7 +35,7 @@ func NewAt(base string) *Client {
 	}
 }
 
-func (c *Client) Name() string { return "Desu.Me" }
+func (c *Client) Name() string { return "Desu.Uno" }
 
 func (c *Client) Search(ctx context.Context, query string) ([]model.Manga, error) {
 	q := url.Values{}

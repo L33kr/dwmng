@@ -16,7 +16,7 @@ import (
 	"github.com/L33kr/dwmng/internal/ui"
 )
 
-const version = "0.2.1"
+const version = "0.2.2"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -81,7 +81,7 @@ func printUsage() {
 
 	fmt.Println()
 	fmt.Println(ui.Heading("Параметры search"))
-	printHelpRow("--source all", "all, mangalib, readmanga, seimanga, selfmanga, remanga, mangabuff, desu.me")
+	printHelpRow("--source all", "all, mangalib, readmanga, seimanga, selfmanga, remanga, mangabuff, desu.uno, comx, inkstory")
 	printHelpRow("--limit 50", "максимум результатов")
 	printHelpRow("--timeout 20", "таймаут на каждый источник в секундах")
 
@@ -122,9 +122,11 @@ func printSources() {
 	printSourceRow("SelfManga", "1.selfmanga.live")
 	printSourceRow("ReManga", "remanga.org")
 	printSourceRow("MangaBuff", "mangabuff.ru")
-	printSourceRow("Desu.Me", "desu.uno")
+	printSourceRow("Desu.Uno", "desu.uno")
+	printSourceRow("Com-X", "com-x.life")
+	printSourceRow("InkStory", "inkstory.net")
 	fmt.Println()
-	fmt.Println(ui.Muted("Глобальный поиск запускает все семь источников параллельно."))
+	fmt.Println(ui.Muted("Глобальный поиск запускает все девять источников параллельно."))
 	fmt.Printf("%s %s\n", ui.Muted("Отдельный источник:"), ui.Command("dwmng search \"название\" --source remanga"))
 }
 
@@ -134,7 +136,7 @@ func printSourceRow(name, domain string) {
 
 func search(args []string) error {
 	fs := flag.NewFlagSet("search", flag.ContinueOnError)
-	sourceName := fs.String("source", "all", "all, mangalib, readmanga, seimanga, selfmanga, remanga, mangabuff, desu.me")
+	sourceName := fs.String("source", "all", "all, mangalib, readmanga, seimanga, selfmanga, remanga, mangabuff, desu.uno, comx, inkstory")
 	limit := fs.Int("limit", 50, "максимум результатов")
 	timeout := fs.Int("timeout", 20, "таймаут на один источник в секундах")
 	if err := fs.Parse(reorderFlags(args, map[string]bool{})); err != nil {

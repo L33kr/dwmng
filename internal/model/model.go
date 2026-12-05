@@ -12,12 +12,14 @@ type Manga struct {
 }
 
 type Chapter struct {
-	ID       int64
-	Volume   string
-	Number   string
-	Name     string
-	URL      string
-	BranchID int64
+	ID         int64
+	ExternalID string
+	Volume     string
+	Number     string
+	Name       string
+	Branch     string
+	URL        string
+	BranchID   int64
 }
 
 type PageFile struct {

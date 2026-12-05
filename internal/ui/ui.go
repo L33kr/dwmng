@@ -63,8 +63,12 @@ func Source(name string) string {
 		code = "1;38;5;214"
 	case "mangabuff":
 		code = "1;38;5;221"
-	case "desu.me", "desu":
+	case "desu.uno", "desu.me", "desu":
 		code = "1;38;5;177"
+	case "com-x":
+		code = "1;38;5;208"
+	case "inkstory":
+		code = "1;38;5;159"
 	}
 	return paint(code, "["+name+"]")
 }
