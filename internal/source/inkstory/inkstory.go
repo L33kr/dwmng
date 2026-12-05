@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -247,7 +249,13 @@ func (c *Client) getBytes(ctx context.Context, method, rawURL string, body io.Re
 	req.Header.Set("Origin", siteBaseURL)
 	for key, value := range headers { req.Header.Set(key, value) }
 	resp, err := c.http.Do(req)
-	if err != nil { return nil, "", fmt.Errorf("InkStory: запрос к %s: %w", req.URL.Host, err) }
+	if err != nil {
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) {
+			return nil, "", fmt.Errorf("InkStory: DNS не находит api.inkstory.net; API-узел источника сейчас недоступен")
+		}
+		return nil, "", fmt.Errorf("InkStory: запрос к %s: %w", req.URL.Host, err)
+	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil { return nil, "", err }

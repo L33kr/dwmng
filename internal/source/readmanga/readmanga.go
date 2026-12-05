@@ -167,8 +167,9 @@ func (c *Client) get(ctx context.Context, rawURL, referer string) ([]byte, strin
 	if err != nil {
 		return nil, "", err
 	}
-	req.Header.Set("User-Agent", "dwmng/0.1 (+https://github.com/L33kr/dwmng)")
-	req.Header.Set("Accept", "text/html,application/json,image/avif,image/webp,image/apng,*/*")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/json,image/avif,image/webp,image/apng,*/*")
+	req.Header.Set("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
 	if referer == "" {
 		referer = rawURL
 	}
@@ -191,6 +192,9 @@ func (c *Client) get(ctx context.Context, rawURL, referer string) ([]byte, strin
 		return nil, "", err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.StatusCode == http.StatusPaymentRequired {
+			return nil, "", fmt.Errorf("HTTP 402 от %s: сервер Grouple отклонил запрос; это ограничение на стороне сайта (может потребоваться вход или DWMNG_COOKIE)", resp.Request.URL.Host)
+		}
 		return nil, "", fmt.Errorf("HTTP %d от %s; проверьте доступность страницы и авторизацию", resp.StatusCode, resp.Request.URL.Host)
 	}
 	if len(body) == 0 {

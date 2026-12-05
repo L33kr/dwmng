@@ -29,3 +29,12 @@ func TestTitleURL(t *testing.T) {
 		t.Fatalf("unexpected parse: %q %q %v", slug, link, ok)
 	}
 }
+
+func TestSearchResultsParser(t *testing.T) {
+	client := New()
+	html := []byte("<div><a href=\"/12345-test-title.html\">Test Title</a></div>")
+	got := client.parseSearchResults(html)
+	if len(got) != 1 || got[0].Slug != "12345-test-title" || got[0].Title != "Test Title" {
+		t.Fatalf("unexpected search results: %#v", got)
+	}
+}

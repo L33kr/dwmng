@@ -67,31 +67,65 @@ func NewAt(base string) *Client {
 func (c *Client) Name() string { return "Com-X" }
 
 func (c *Client) Search(ctx context.Context, query string) ([]model.Manga, error) {
-	form := url.Values{
-		"do": {"search"}, "subaction": {"search"}, "search_start": {"0"},
-		"full_search": {"0"}, "result_from": {"1"}, "story": {query},
-	}
-	body, _, err := c.request(ctx, http.MethodPost, c.baseURL+"/index.php?do=search",
-		strings.NewReader(form.Encode()), c.baseURL+"/", "application/x-www-form-urlencoded")
-	if err != nil { return nil, err }
-	if isChallenge(string(body)) {
-		return nil, fmt.Errorf("Com-X: сайт вернул браузерную проверку; dwmng не обходит CAPTCHA и антибот-защиту")
-	}
+	q := url.Values{}
+	q.Set("do", "search")
+	q.Set("subaction", "search")
+	q.Set("story", query)
 
+	// Try the common public search route first, then fall back to the root search handlers.
+	candidates := []struct {
+		method string
+		url string
+		body io.Reader
+		contentType string
+	}{
+		{method: http.MethodGet, url: c.baseURL + "/search/" + url.PathEscape(query)},
+		{method: http.MethodGet, url: c.baseURL + "/search/" + url.PathEscape(query) + "/"},
+		{method: http.MethodGet, url: c.baseURL + "/?" + q.Encode()},
+		{method: http.MethodPost, url: c.baseURL + "/", body: strings.NewReader(q.Encode()), contentType: "application/x-www-form-urlencoded"},
+	}
+	var lastErr error
+	for _, candidate := range candidates {
+		body, _, err := c.request(ctx, candidate.method, candidate.url, candidate.body, c.baseURL + "/", candidate.contentType)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if isChallenge(string(body)) {
+			return nil, fmt.Errorf("Com-X: сайт вернул браузерную проверку; dwmng не обходит CAPTCHA и антибот-защиту")
+		}
+		results := c.parseSearchResults(body)
+		if len(results) > 0 {
+			return results, nil
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, nil
+}
+
+func (c *Client) parseSearchResults(body []byte) []model.Manga {
 	results := make([]model.Manga, 0)
 	seen := make(map[string]bool)
 	for _, match := range anchorRE.FindAllSubmatch(body, -1) {
 		hrefMatch := hrefRE.FindSubmatch(match[1])
-		if len(hrefMatch) == 0 { continue }
+		if len(hrefMatch) == 0 {
+			continue
+		}
 		href := firstGroup(hrefMatch[1:])
 		slug, canonical, ok := c.parseTitleURL(href)
-		if !ok || seen[slug] { continue }
+		if !ok || seen[slug] {
+			continue
+		}
 		title := cleanText(string(match[2]))
-		if title == "" { continue }
+		if title == "" {
+			continue
+		}
 		seen[slug] = true
 		results = append(results, model.Manga{Slug: slug, Title: title, Source: c.Name(), URL: canonical})
 	}
-	return results, nil
+	return results
 }
 
 func (c *Client) Resolve(ctx context.Context, rawURL string) (model.Manga, []model.Chapter, error) {
@@ -181,10 +215,16 @@ func (c *Client) request(ctx context.Context, method, rawURL string, body io.Rea
 	if err != nil { return nil, "", err }
 	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36 dwmng")
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/json,image/avif,image/webp,image/apng,*/*")
-	req.Header.Set("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
+	req.Header.Set("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
 	req.Header.Set("Referer", referer)
 	if contentType != "" { req.Header.Set("Content-Type", contentType) }
-	if cookie := strings.TrimSpace(os.Getenv("DWMNG_COOKIE")); cookie != "" { req.Header.Set("Cookie", cookie) }
+	if cookie := strings.TrimSpace(os.Getenv("DWMNG_COOKIE")); cookie != "" {
+		target, _ := url.Parse(rawURL)
+		base, _ := url.Parse(c.baseURL)
+		if target != nil && base != nil && strings.EqualFold(target.Hostname(), base.Hostname()) {
+			req.Header.Set("Cookie", cookie)
+		}
+	}
 	resp, err := c.http.Do(req)
 	if err != nil { return nil, "", fmt.Errorf("Com-X: запрос к %s: %w", req.URL.Host, err) }
 	defer resp.Body.Close()
