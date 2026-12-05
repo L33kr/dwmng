@@ -1,0 +1,8 @@
+dwmng
+/bin/
+/downloads/
+*.part
+*.tmp
+.env
+*.cookies
+.DS_Store
